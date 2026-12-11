@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from datetime import datetime, timedelta
 
 from detector import analyze_url
 from history import save_scan, load_history, clear_history
@@ -473,34 +474,39 @@ def show_detection_result(result):
 
 history = load_history()
 
+# Demo records are used only for the Overview and Analytics displays
+# when no genuine scans exist. They are never written to scan_history.csv.
+demo_data = pd.DataFrame([
+    {"days_ago": 0, "url": "https://www.example.com", "domain": "www.example.com", "risk_score": 5, "risk_level": "Low Risk", "reasons": "Demo record"},
+    {"days_ago": 0, "url": "http://192.0.2.10/account/login", "domain": "192.0.2.10", "risk_score": 55, "risk_level": "High Risk", "reasons": "Demo record"},
+    {"days_ago": 1, "url": "https://portal.example.org", "domain": "portal.example.org", "risk_score": 10, "risk_level": "Low Risk", "reasons": "Demo record"},
+    {"days_ago": 1, "url": "http://secure-update.example/login", "domain": "secure-update.example", "risk_score": 35, "risk_level": "Medium Risk", "reasons": "Demo record"},
+    {"days_ago": 2, "url": "https://docs.example.net", "domain": "docs.example.net", "risk_score": 0, "risk_level": "Low Risk", "reasons": "Demo record"},
+    {"days_ago": 2, "url": "http://192.0.2.25/verify-account", "domain": "192.0.2.25", "risk_score": 60, "risk_level": "High Risk", "reasons": "Demo record"},
+    {"days_ago": 3, "url": "https://mail.example.com", "domain": "mail.example.com", "risk_score": 15, "risk_level": "Low Risk", "reasons": "Demo record"},
+    {"days_ago": 4, "url": "http://account-check.example/confirm", "domain": "account-check.example", "risk_score": 30, "risk_level": "Medium Risk", "reasons": "Demo record"},
+    {"days_ago": 5, "url": "https://shop.example.org", "domain": "shop.example.org", "risk_score": 5, "risk_level": "Low Risk", "reasons": "Demo record"},
+    {"days_ago": 6, "url": "http://192.0.2.40/sign-in", "domain": "192.0.2.40", "risk_score": 70, "risk_level": "High Risk", "reasons": "Demo record"},
+    {"days_ago": 7, "url": "https://status.example.net", "domain": "status.example.net", "risk_score": 10, "risk_level": "Low Risk", "reasons": "Demo record"},
+    {"days_ago": 8, "url": "http://billing-alert.example/payment", "domain": "billing-alert.example", "risk_score": 40, "risk_level": "Medium Risk", "reasons": "Demo record"},
+])
+
 if history.empty:
-
-    total_scans = 0
-    high_risk = 0
-    medium_risk = 0
-    low_risk = 0
-
+    dashboard_history = demo_data.copy()
+    dashboard_history["timestamp"] = dashboard_history["days_ago"].apply(
+        lambda days: (datetime.now() - timedelta(days=int(days))).strftime("%Y-%m-%d %H:%M:%S")
+    )
+    dashboard_history = dashboard_history.drop(columns=["days_ago"])
+    using_demo_data = True
 else:
+    dashboard_history = history.copy()
+    using_demo_data = False
 
-    total_scans = len(history)
 
-    high_risk = len(
-        history[
-            history["risk_level"] == "High Risk"
-        ]
-    )
-
-    medium_risk = len(
-        history[
-            history["risk_level"] == "Medium Risk"
-        ]
-    )
-
-    low_risk = len(
-        history[
-            history["risk_level"] == "Low Risk"
-        ]
-    )
+total_scans = len(dashboard_history)
+high_risk = int((dashboard_history["risk_level"] == "High Risk").sum())
+medium_risk = int((dashboard_history["risk_level"] == "Medium Risk").sum())
+low_risk = int((dashboard_history["risk_level"] == "Low Risk").sum())
 
 
 # ==========================================
@@ -520,6 +526,9 @@ if page == "Overview":
         '</p>',
         unsafe_allow_html=True
     )
+
+    if using_demo_data:
+        st.info("Demo mode: these are illustrative sample records, not real scans. Scan a URL to replace this view with your own scan statistics.")
 
     st.divider()
 
@@ -555,7 +564,7 @@ if page == "Overview":
 
         st.subheader("Risk Distribution")
 
-        if history.empty:
+        if dashboard_history.empty:
 
             st.info(
                 "Scan URLs to view risk distribution."
@@ -601,7 +610,7 @@ if page == "Overview":
 
         st.subheader("Recent Scan Activity")
 
-        if history.empty:
+        if dashboard_history.empty:
 
             st.info(
                 "No scanning activity yet."
@@ -609,7 +618,7 @@ if page == "Overview":
 
         else:
 
-            recent = history.sort_values(
+            recent = dashboard_history.sort_values(
                 "timestamp",
                 ascending=False
             ).head(5)
@@ -630,7 +639,7 @@ if page == "Overview":
     st.divider()
 
     st.caption(
-        "Risk statistics are based on the scans stored in your history."
+        "Statistics show illustrative sample records until genuine scans are available." if using_demo_data else "Risk statistics are based on the scans stored in your history."
     )
 
 
@@ -769,9 +778,10 @@ elif page == "Analytics":
 
     st.markdown("## 📊 Security Analytics")
 
-    history = load_history()
+    if using_demo_data:
+        st.info("Demo mode: charts below use illustrative sample records, not real scans. Your Scan History page remains unchanged.")
 
-    if history.empty:
+    if dashboard_history.empty:
 
         st.info(
             "Analytics will appear after scanning URLs."
@@ -784,19 +794,19 @@ elif page == "Analytics":
         col1.metric(
             "Average Risk Score",
             round(
-                history["risk_score"].mean(),
+                dashboard_history["risk_score"].mean(),
                 2
             )
         )
 
         col2.metric(
             "Highest Risk Score",
-            history["risk_score"].max()
+            dashboard_history["risk_score"].max()
         )
 
         col3.metric(
             "Unique Domains",
-            history["domain"].nunique()
+            dashboard_history["domain"].nunique()
         )
 
         st.divider()
@@ -805,7 +815,7 @@ elif page == "Analytics":
 
         st.subheader("Risk Distribution")
 
-        risk_counts = history["risk_level"].value_counts()
+        risk_counts = dashboard_history["risk_level"].value_counts()
 
         risk_chart = pd.DataFrame({
 
@@ -839,7 +849,7 @@ elif page == "Analytics":
         st.subheader("Risk Scores by Hostname")
 
         fig2 = px.bar(
-            history,
+            dashboard_history,
             x="domain",
             y="risk_score",
             color="risk_level",
@@ -866,7 +876,7 @@ elif page == "Analytics":
 
         st.subheader("Scan Risk Score Trend")
 
-        trend = history.copy()
+        trend = dashboard_history.copy()
 
         trend["timestamp"] = pd.to_datetime(
             trend["timestamp"],
