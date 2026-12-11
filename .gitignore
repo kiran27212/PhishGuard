@@ -1,0 +1,15 @@
+# Virtual environment
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Mac system files
+.DS_Store
+
+# Scan history
+scan_history.csv
+
+# Streamlit secrets
+.streamlit/secrets.toml
